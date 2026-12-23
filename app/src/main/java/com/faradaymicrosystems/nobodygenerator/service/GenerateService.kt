@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.ServiceCompat
@@ -53,17 +54,26 @@ class GenerateService : Service() {
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         ServiceCompat.startForeground(this, Notifications.PROGRESS_ID, first, type)
 
+        // Without this the phone dozes off with the screen and the voice slows to a crawl.
+        val awake = getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ReadItToMe:generate")
+            .apply { setReferenceCounted(false) }
+        awake.acquire(MAX_AWAKE_MS)
+
         job = scope.launch {
             try {
                 generate(request)
             } catch (e: CancellationException) {
+                Jobs.setLive(null)
                 Jobs.set(JobState.Idle)
             } catch (e: Throwable) {
                 Log.e(TAG, "Generation failed", e)
                 val message = friendly(e)
+                Jobs.setLive(null)
                 Jobs.set(JobState.Failed(message))
                 Notifications.failed(this@GenerateService, message)
             } finally {
+                awake.release()
                 ServiceCompat.stopForeground(this@GenerateService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -79,14 +89,13 @@ class GenerateService : Service() {
 
         val engine = SpeechEngine.open(this, req.voiceName, req.rate, req.pitch)
         var encoder: Mp3Encoder? = null
+        Library.clearPartials(this)
+        val final = Library.newFile(this, title)
         val partial = File(Library.dir(this), ".partial-${System.currentTimeMillis()}.mp3")
         var finished = false
         try {
-            val max = engine.maxChunk
-            val pieces = doc.segments.flatMap { seg ->
-                val parts = SpeechText.chunk(seg.text, max)
-                parts.mapIndexed { i, p -> p to if (i == parts.lastIndex) seg.pauseAfterMs else 120 }
-            }
+            val pieces = SpeechText.plan(doc.segments, engine.maxChunk)
+            var written = 0L
             var encoderRate = 0
             var skipped = 0
             var lastUpdate = 0L
@@ -104,13 +113,18 @@ class GenerateService : Service() {
                         skipped++
                         continue
                     }
-                    val enc = encoder ?: Mp3Encoder(pcm.sampleRate, KBPS, title).also {
+                    val enc = encoder ?: Mp3Encoder(pcm.sampleRate, LiveAudio.KBPS, title).also {
                         encoder = it
                         encoderRate = pcm.sampleRate
                     }
                     val samples = WavReader.resample(pcm.samples, pcm.sampleRate, encoderRate)
-                    out.write(enc.encode(samples))
-                    out.write(enc.encode(ShortArray(encoderRate * pauseMs / 1000)))
+                    val speech = enc.encode(samples)
+                    val pause = enc.encode(ShortArray(encoderRate * pauseMs / 1000))
+                    out.write(speech)
+                    out.write(pause)
+                    out.flush() // it can be played from here on
+                    written += speech.size + pause.size
+                    Jobs.setLive(LiveAudio(title, final, partial, written))
                 }
                 val enc = encoder ?: throw IllegalStateException(
                     "The speech engine didn't produce any audio. Try a different voice.",
@@ -120,9 +134,9 @@ class GenerateService : Service() {
                 }
                 out.write(enc.flush())
             }
-            val final = Library.newFile(this, title)
             if (!partial.renameTo(final)) partial.copyTo(final, overwrite = true)
             finished = true
+            Jobs.setLive(LiveAudio(title, final, partial, final.length(), done = true))
             Library.changed()
             Jobs.set(JobState.Finished(title, final, skipped))
             Notifications.finished(this, title)
@@ -190,7 +204,7 @@ class GenerateService : Service() {
 
     companion object {
         private const val TAG = "NobodyGenerator"
-        private const val KBPS = 64
+        private const val MAX_AWAKE_MS = 6 * 60 * 60 * 1000L // Android stops this kind of service after 6 h anyway
         const val ACTION_CANCEL = "com.faradaymicrosystems.nobodygenerator.CANCEL"
         private const val EXTRA_KIND = "kind"
         private const val EXTRA_PATH = "path"
@@ -211,6 +225,7 @@ class GenerateService : Service() {
                 is Source.WebPage -> intent.putExtra(EXTRA_KIND, "url").putExtra(EXTRA_TEXT, source.url)
                 is Source.PastedText -> intent.putExtra(EXTRA_KIND, "text").putExtra(EXTRA_TEXT, source.text)
             }
+            Jobs.setLive(null)
             Jobs.set(JobState.Running("Getting ready", "Reading your document…", 0, 0))
             ContextCompat.startForegroundService(context, intent)
         }

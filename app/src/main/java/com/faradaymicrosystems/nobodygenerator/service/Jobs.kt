@@ -15,6 +15,14 @@ object Jobs {
     private val _state = MutableStateFlow<JobState>(JobState.Idle)
     val state: StateFlow<JobState> = _state
 
+    /** The recording being made, once there's something to hear. Null after a cancel or failure. */
+    private val _live = MutableStateFlow<LiveAudio?>(null)
+    val live: StateFlow<LiveAudio?> = _live
+
+    fun setLive(audio: LiveAudio?) {
+        _live.value = audio
+    }
+
     fun set(state: JobState) {
         _state.value = state
     }

@@ -49,6 +49,8 @@ import com.faradaymicrosystems.nobodygenerator.tts.KokoroModel
 fun CreateScreen(
     ui: UiState,
     job: JobState,
+    canListen: Boolean,
+    onListen: () -> Unit,
     onPickFile: () -> Unit,
     onClearFile: () -> Unit,
     onInput: (String) -> Unit,
@@ -75,7 +77,7 @@ fun CreateScreen(
     ) {
         Text("Read It To Me", style = MaterialTheme.typography.headlineMedium)
         Text(
-            "Add a document, hit Go, and get an MP3 you can play here or save.",
+            "Add a document and hit Go. It starts reading straight away, and makes an MP3 you can save or share.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -203,11 +205,14 @@ fun CreateScreen(
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     Text(
-                        "You can leave the app. I'll notify you when it's done.",
+                        "You can turn the screen off. I'll notify you when the whole MP3 is ready.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    TextButton(onClick = onCancel) { Text("Cancel") }
+                    Row {
+                        if (canListen) TextButton(onClick = onListen) { Text("Listen now") }
+                        TextButton(onClick = onCancel) { Text("Cancel") }
+                    }
                 }
             }
             is JobState.Finished -> Card(

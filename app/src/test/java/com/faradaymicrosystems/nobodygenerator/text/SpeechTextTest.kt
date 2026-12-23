@@ -42,4 +42,15 @@ class SpeechTextTest {
         assertEquals(listOf("Real words."), b.build().map { it.text })
         assertFalse(b.build().isEmpty())
     }
+
+    @Test fun openingIsSpokenOneSentenceAtATime() {
+        val plan = SpeechText.plan(listOf(Segment("First one. Second one.", 400)), 300)
+        assertEquals(listOf("First one." to 120, "Second one." to 400), plan)
+    }
+
+    @Test fun laterTextUsesFullSizedPieces() {
+        val long = Segment("A sentence here. ".repeat(40).trim(), 350)
+        val plan = SpeechText.plan(listOf(long, Segment("Third one. Fourth one.", 350)), 300)
+        assertEquals("Third one. Fourth one." to 350, plan.last())
+    }
 }

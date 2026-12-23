@@ -94,6 +94,26 @@ object SpeechText {
         return pieces
     }
 
+    /**
+     * Cuts a document into pieces to speak, each with the pause that follows it. The opening goes one
+     * sentence at a time so the first sound comes quickly; after that, pieces are up to [max] long.
+     */
+    fun plan(segments: List<Segment>, max: Int): List<Pair<String, Int>> {
+        var chars = 0
+        return segments.flatMap { seg ->
+            val parts = if (chars < QUICK_START_CHARS) {
+                splitSentences(seg.text).flatMap { chunk(it, max) }
+            } else {
+                chunk(seg.text, max)
+            }
+            chars += seg.text.length
+            parts.mapIndexed { i, p -> p to if (i == parts.lastIndex) seg.pauseAfterMs else PAUSE_IN_SEGMENT_MS }
+        }
+    }
+
+    private const val QUICK_START_CHARS = 600
+    private const val PAUSE_IN_SEGMENT_MS = 120
+
     fun splitSentences(text: String): List<String> =
         SENTENCE_SPLIT.split(text).map { it.trim() }.filter { it.isNotEmpty() }
 

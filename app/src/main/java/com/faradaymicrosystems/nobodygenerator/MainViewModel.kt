@@ -16,6 +16,8 @@ import com.faradaymicrosystems.nobodygenerator.data.Recording
 import com.faradaymicrosystems.nobodygenerator.service.GenerateService
 import com.faradaymicrosystems.nobodygenerator.service.JobState
 import com.faradaymicrosystems.nobodygenerator.service.Jobs
+import com.faradaymicrosystems.nobodygenerator.service.LiveAudio
+import com.faradaymicrosystems.nobodygenerator.service.PlaybackService
 import com.faradaymicrosystems.nobodygenerator.service.VoiceDownloadService
 import com.faradaymicrosystems.nobodygenerator.tts.KokoroModel
 import com.faradaymicrosystems.nobodygenerator.tts.KokoroVoices
@@ -29,6 +31,8 @@ import com.faradaymicrosystems.nobodygenerator.ui.Player
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,12 +70,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
     val ui: StateFlow<UiState> = _ui
     val job: StateFlow<JobState> = Jobs.state
+    val live: StateFlow<LiveAudio?> = Jobs.live
+
+    /** Go was tapped and the first words haven't arrived yet. */
+    private val waitingToPlay = MutableStateFlow(false)
 
     private val _recordings = MutableStateFlow<List<Recording>>(emptyList())
     val recordings: StateFlow<List<Recording>> = _recordings
 
     val bookmarks = Bookmarks(PrefsPositionStore(app))
-    val player = Player(viewModelScope, prefs.getFloat("playbackSpeed", 1.0f), bookmarks)
+    val player = Player(app, viewModelScope, prefs.getFloat("playbackSpeed", 1.0f), bookmarks)
     private var synth: Synthesizer? = null
     private var systemReady = false
     private var systemError: String? = null
@@ -98,6 +106,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // First install: switch to the natural default voice (British Emma).
                 if (justInstalled) setVoice(KokoroVoices.default.optionName)
                 previous = s
+            }
+        }
+        viewModelScope.launch {
+            Jobs.live.collect { audio ->
+                when {
+                    audio == null -> player.onLiveGone()
+                    waitingToPlay.value -> {
+                        player.playLive(audio)
+                        waitingToPlay.value = false
+                    }
+                    else -> player.onLive(audio)
+                }
+            }
+        }
+        viewModelScope.launch {
+            Jobs.state.collect { if (it is JobState.Failed || it is JobState.Idle) waitingToPlay.value = false }
+        }
+        // Start this while the app is still on screen: Android won't allow it later.
+        PlaybackService.onPause = { player.pause() }
+        viewModelScope.launch {
+            combine(waitingToPlay, player.state) { waiting, p ->
+                if (waiting) "Getting ready…" else p.title.takeIf { p.playing }
+            }.distinctUntilChanged().collect { title ->
+                if (title != null) PlaybackService.start(app, title) else PlaybackService.stop(app)
             }
         }
         viewModelScope.launch { Library.version.collect { refreshRecordings() } }
@@ -243,6 +275,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         synth?.stop()
         PcmPlayer.stop()
         GenerateService.start(app, source, st.voiceName, st.rate, st.pitch)
+        waitingToPlay.value = true
+    }
+
+    /** Joins a recording that's still being made, e.g. after reopening the app. */
+    fun listenLive() {
+        live.value?.let(player::playLive)
     }
 
     fun cancel() = GenerateService.cancel(getApplication())
@@ -296,6 +334,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         PcmPlayer.stop()
         player.release()
+        PlaybackService.onPause = null
+        PlaybackService.stop(getApplication())
         synth?.shutdown()
     }
 

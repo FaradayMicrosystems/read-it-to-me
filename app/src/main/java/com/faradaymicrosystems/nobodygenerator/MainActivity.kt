@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -36,6 +37,7 @@ import com.faradaymicrosystems.nobodygenerator.service.Notifications
 import com.faradaymicrosystems.nobodygenerator.ui.CreateScreen
 import com.faradaymicrosystems.nobodygenerator.ui.LibraryScreen
 import com.faradaymicrosystems.nobodygenerator.ui.NobodyTheme
+import com.faradaymicrosystems.nobodygenerator.ui.PlayerBar
 
 class MainActivity : ComponentActivity() {
     private val vm: MainViewModel by viewModels()
@@ -64,6 +66,7 @@ class MainActivity : ComponentActivity() {
             NobodyTheme {
                 val ui by vm.ui.collectAsStateWithLifecycle()
                 val job by vm.job.collectAsStateWithLifecycle()
+                val live by vm.live.collectAsStateWithLifecycle()
                 val recordings by vm.recordings.collectAsStateWithLifecycle()
                 val player by vm.player.state.collectAsStateWithLifecycle()
                 val bookmarks by vm.bookmarks.positions.collectAsStateWithLifecycle()
@@ -78,19 +81,28 @@ class MainActivity : ComponentActivity() {
                 Scaffold(
                     snackbarHost = { SnackbarHost(snackbar) },
                     bottomBar = {
-                        NavigationBar {
-                            NavigationBarItem(
-                                selected = tab == 0,
-                                onClick = { tab = 0 },
-                                icon = { Icon(painterResource(R.drawable.ic_wave), contentDescription = null) },
-                                label = { Text("Create") },
+                        Column {
+                            PlayerBar(
+                                player = player,
+                                onToggle = vm.player::toggleCurrent,
+                                onSeek = vm.player::seekTo,
+                                onSkip = vm.player::skip,
+                                onSpeed = vm::setPlaybackSpeed,
                             )
-                            NavigationBarItem(
-                                selected = tab == 1,
-                                onClick = { tab = 1 },
-                                icon = { Icon(painterResource(R.drawable.ic_library), contentDescription = null) },
-                                label = { Text("Library") },
-                            )
+                            NavigationBar {
+                                NavigationBarItem(
+                                    selected = tab == 0,
+                                    onClick = { tab = 0 },
+                                    icon = { Icon(painterResource(R.drawable.ic_wave), contentDescription = null) },
+                                    label = { Text("Create") },
+                                )
+                                NavigationBarItem(
+                                    selected = tab == 1,
+                                    onClick = { tab = 1 },
+                                    icon = { Icon(painterResource(R.drawable.ic_library), contentDescription = null) },
+                                    label = { Text("Library") },
+                                )
+                            }
                         }
                     },
                 ) { padding ->
@@ -98,6 +110,8 @@ class MainActivity : ComponentActivity() {
                         CreateScreen(
                             ui = ui,
                             job = job,
+                            canListen = live != null && player.file != live?.target,
+                            onListen = vm::listenLive,
                             onPickFile = { openDocument.launch(arrayOf("*/*")) },
                             onClearFile = vm::clearPicked,
                             onInput = vm::setInput,
@@ -124,9 +138,6 @@ class MainActivity : ComponentActivity() {
                             player = player,
                             bookmarks = bookmarks,
                             onPlay = { rec -> runCatching { vm.player.toggle(rec.file, rec.title) } },
-                            onSeek = vm.player::seekTo,
-                            onSkip = vm.player::skip,
-                            onSpeed = vm::setPlaybackSpeed,
                             onSave = { rec ->
                                 vm.pendingExport = rec
                                 saveDocument.launch("${rec.title}.mp3")

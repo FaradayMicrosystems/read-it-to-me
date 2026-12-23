@@ -21,6 +21,7 @@ object Notifications {
     private const val RESULT_ID = 2
     const val DOWNLOAD_ID = 3
     private const val VOICE_RESULT_ID = 4
+    const val PLAYBACK_ID = 5
     private const val CH_PROGRESS = "progress"
     private const val CH_RESULT = "results"
 
@@ -64,6 +65,23 @@ object Notifications {
             .setProgress(total, done, total == 0)
             .setContentIntent(openApp(context, library = false))
             .addAction(0, "Cancel", cancel)
+            .build()
+    }
+
+    fun playing(context: Context, title: String): Notification {
+        val pause = PendingIntent.getService(
+            context, 5,
+            Intent(context, PlaybackService::class.java).setAction(PlaybackService.ACTION_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(context, CH_PROGRESS)
+            .setSmallIcon(R.drawable.ic_stat_voice)
+            .setContentTitle("Reading to you")
+            .setContentText(title)
+            .setOngoing(true)
+            .setSilent(true)
+            .setContentIntent(openApp(context, library = false))
+            .addAction(0, "Pause", pause)
             .build()
     }
 

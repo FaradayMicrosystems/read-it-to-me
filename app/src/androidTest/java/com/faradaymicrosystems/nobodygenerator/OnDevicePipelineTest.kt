@@ -7,6 +7,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.faradaymicrosystems.nobodygenerator.audio.Mp3Encoder
 import com.faradaymicrosystems.nobodygenerator.audio.WavReader
+import com.faradaymicrosystems.nobodygenerator.data.Bookmarks
+import com.faradaymicrosystems.nobodygenerator.data.PositionStore
+import com.faradaymicrosystems.nobodygenerator.service.LiveAudio
 import com.faradaymicrosystems.nobodygenerator.text.DocumentLoader
 import com.faradaymicrosystems.nobodygenerator.text.Source
 import com.faradaymicrosystems.nobodygenerator.tts.KokoroModel
@@ -14,7 +17,16 @@ import com.faradaymicrosystems.nobodygenerator.tts.KokoroVoices
 import com.faradaymicrosystems.nobodygenerator.tts.SpeechEngine
 import com.faradaymicrosystems.nobodygenerator.tts.Synthesizer
 import com.faradaymicrosystems.nobodygenerator.tts.VoiceCatalog
+import com.faradaymicrosystems.nobodygenerator.ui.Player
+import com.faradaymicrosystems.nobodygenerator.ui.PlayerState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -35,6 +47,54 @@ class OnDevicePipelineTest {
         val id3 = bytes[0] == 'I'.code.toByte() && bytes[1] == 'D'.code.toByte() && bytes[2] == '3'.code.toByte()
         val sync = (bytes[0].toInt() and 0xFF) == 0xFF
         assertTrue("not an mp3 header", id3 || sync)
+    }
+
+    /** Plays a recording while it's still growing: runs dry, carries on, keeps its place, finishes. */
+    @Test
+    fun playsWhileTheRestIsStillBeingMade() = runBlocking {
+        val partial = File(context.cacheDir, ".partial-live.mp3")
+        val target = File(context.cacheDir, "live.mp3").apply { delete() }
+        val tone = ShortArray(24000 * 4) { (8000 * sin(it * 2 * Math.PI * 440 / 24000)).toInt().toShort() }
+        val saved = mutableMapOf<String, Int>()
+        val bookmarks = Bookmarks(object : PositionStore {
+            override fun load() = saved.toMap()
+            override fun save(key: String, ms: Int) { saved[key] = ms }
+            override fun remove(key: String) { saved.remove(key) }
+        })
+        val scope = MainScope()
+        val encoder = Mp3Encoder(24000, LiveAudio.KBPS, "Live")
+        val player = Player(context, scope, 1f, bookmarks)
+        suspend fun waitFor(what: String, test: (PlayerState) -> Boolean) = withTimeout(30_000) {
+            player.state.first(test).also { Log.i("NobodyTest", "Live: $what at ${it.positionMs}/${it.durationMs} ms") }
+        }
+        try {
+            partial.writeBytes(encoder.encode(tone))
+            val first = LiveAudio("Live", target, partial, partial.length())
+            withContext(Dispatchers.Main) { player.playLive(first) }
+            waitFor("playing") { !it.buffering && it.positionMs > 500 }
+
+            val dry = waitFor("ran dry") { it.buffering && it.positionMs > 0 }
+            assertTrue("lost its place: ${dry.positionMs}", dry.positionMs in 3_300..4_300)
+            withContext(Dispatchers.Main) { player.bookmark() }
+            assertEquals("spot not saved while waiting", dry.positionMs, saved["live.mp3"])
+
+            partial.appendBytes(encoder.encode(tone) + encoder.flush())
+            assertTrue(partial.renameTo(target))
+            withContext(Dispatchers.Main) {
+                player.onLive(LiveAudio("Live", target, partial, target.length(), done = true))
+            }
+            waitFor("carried on") { !it.live && it.positionMs > dry.positionMs + 500 }
+            val end = waitFor("finished") { !it.playing }
+            assertEquals(target, end.file)
+            assertEquals(0, end.positionMs)
+            assertTrue("bookmark should clear at the end", saved.isEmpty())
+        } finally {
+            withContext(Dispatchers.Main) { player.release() }
+            scope.cancel()
+            encoder.close()
+            partial.delete()
+            target.delete()
+        }
     }
 
     @Test

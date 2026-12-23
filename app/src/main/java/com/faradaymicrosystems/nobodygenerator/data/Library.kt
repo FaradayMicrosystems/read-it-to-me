@@ -32,6 +32,11 @@ object Library {
         return file
     }
 
+    /** Removes half-made files left behind if the app was killed mid-recording. */
+    fun clearPartials(context: Context) {
+        dir(context).listFiles { f -> f.name.startsWith(".partial-") }.orEmpty().forEach { it.delete() }
+    }
+
     fun list(context: Context): List<Recording> = dir(context)
         .listFiles { f -> f.isFile && f.name.endsWith(".mp3") && !f.name.startsWith(".") }
         .orEmpty()
