@@ -7,7 +7,7 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
 # Pinned, so a release never changes because a tool did.
 tool_url=https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
-tool_sha256=PIN_ME
+tool_sha256=46fdd785094c7f6e545b61afcfb0f3d98d8eab243f644b4b17698c01d06083d1
 curl -fsSL --retry 3 -o "$work/appimagetool" "$tool_url"
 got=$(sha256sum "$work/appimagetool" | cut -d' ' -f1)
 [ "$got" = "$tool_sha256" ] || { echo "appimagetool hash mismatch: $got" >&2; exit 1; }
