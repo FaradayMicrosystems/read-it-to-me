@@ -67,5 +67,6 @@ finished || { cat "$out/app.log"; fail "no MP3 in the library"; }
 sleep 2; shot 4-finished
 
 cat "$out/app.log"
-if grep -q "Exception" "$out/app.log"; then fail "errors in the log"; fi
+# A virtual screen has no graphics card, so the window toolkit says it's drawing without one. That's fine.
+if grep -v 'skiko.RenderException: Cannot create Linux GL context' "$out/app.log" | grep -q "Exception"; then fail "errors in the log"; fi
 echo "All good."
