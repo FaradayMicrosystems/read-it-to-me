@@ -25,7 +25,7 @@ jobs:
       - name: Virtual screen and sound card
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb openbox xdotool x11-utils imagemagick pulseaudio pulseaudio-utils libasound2-plugins ffmpeg poppler-utils > /dev/null
+          sudo apt-get install -y -qq xvfb openbox xdotool x11-utils imagemagick pulseaudio pulseaudio-utils libasound2-plugins ffmpeg desktop-file-utils > /dev/null
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=test
           pactl set-default-sink test
