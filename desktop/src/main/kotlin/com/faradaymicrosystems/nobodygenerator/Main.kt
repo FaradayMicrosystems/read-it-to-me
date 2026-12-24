@@ -35,6 +35,8 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.faradaymicrosystems.nobodygenerator.data.Recording
 import com.faradaymicrosystems.nobodygenerator.service.JobState
+import com.faradaymicrosystems.nobodygenerator.tts.VOICE_WORKER
+import com.faradaymicrosystems.nobodygenerator.tts.runVoiceWorker
 import com.faradaymicrosystems.nobodygenerator.ui.AppScreen
 import com.faradaymicrosystems.nobodygenerator.ui.NobodyTheme
 import kotlinx.coroutines.MainScope
@@ -51,6 +53,7 @@ import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
     when (args.firstOrNull()) {
+        VOICE_WORKER -> return runVoiceWorker(args.drop(1))
         "--make-mp3" -> exitProcess(makeMp3(args.drop(1)))
         "--version" -> return println("Read It To Me $VERSION")
         "--help", "-h" -> return println(HELP)

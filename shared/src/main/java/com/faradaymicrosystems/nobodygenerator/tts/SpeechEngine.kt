@@ -29,7 +29,7 @@ interface SpeechEngine : AutoCloseable {
                 if (kokoro == null || !KokoroModel.isReady(context)) {
                     throw IOException("The natural voices aren't installed. Download them again, or pick another voice.")
                 }
-                return KokoroEngine.create(KokoroModel.dir(context), kokoro, rate)
+                return openKokoro(KokoroModel.dir(context), kokoro, rate)
             }
             return SystemEngine.create(context, voiceName, rate, pitch)
         }
@@ -42,8 +42,7 @@ class KokoroEngine private constructor(
     private val voice: KokoroVoice,
     private val speed: Float,
 ) : SpeechEngine {
-    // Kokoro slows down and drifts on long input; sentence-sized pieces sound best.
-    override val maxChunk: Int = 300
+    override val maxChunk: Int = MAX_CHUNK
 
     override suspend fun synthesize(text: String): Pcm? = withContext(Dispatchers.Default) {
         val audio = tts.generate(text, voice.sid, speed)
@@ -60,6 +59,9 @@ class KokoroEngine private constructor(
     }
 
     companion object {
+        /** Kokoro slows down and drifts on long input; sentence-sized pieces sound best. */
+        const val MAX_CHUNK = 300
+
         fun threads(): Int = if (Runtime.getRuntime().availableProcessors() >= 6) 4 else 2
 
         suspend fun create(dir: File, voice: KokoroVoice, speed: Float): KokoroEngine = withContext(Dispatchers.Default) {

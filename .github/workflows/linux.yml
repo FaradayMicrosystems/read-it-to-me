@@ -65,3 +65,33 @@ jobs:
           name: linux-appimage
           path: ReadItToMe-*.AppImage
           if-no-files-found: error
+
+  # The same test on Arch, whose libraries are always the newest. Reported, but it doesn't hold up a
+  # release, because a broken Arch update isn't our bug.
+  arch:
+    needs: appimage
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    continue-on-error: true
+    timeout-minutes: 25
+    steps:
+      - name: Virtual screen and sound card
+        run: |
+          pacman -Syu --noconfirm --needed git xorg-server-xvfb openbox xdotool xorg-xprop imagemagick \
+            pulseaudio alsa-lib alsa-plugins ffmpeg fontconfig ttf-dejavu libxtst libxi libxrender mesa > /dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=test
+          pactl set-default-sink test
+          printf 'pcm.!default pulse\nctl.!default pulse\n' > ~/.asoundrc
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-appimage
+      - name: Test the AppImage
+        shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          chmod +x ReadItToMe-*.AppImage
+          VERSION=$(sed -n 's/^val baseVersion = "\(.*\)"/\1/p' app/build.gradle.kts)
+          desktop/packaging/test-appimage.sh ReadItToMe-*.AppImage "$VERSION" test-output
