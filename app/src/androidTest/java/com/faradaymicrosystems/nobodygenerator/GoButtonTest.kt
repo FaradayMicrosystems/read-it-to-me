@@ -41,7 +41,7 @@ class GoButtonTest {
     }
 
     @Test
-    fun sharedTextBecomesAnMp3() = runBlocking {
+    fun sharedTextBecomesAnMp3(): Unit = runBlocking {
         if (Build.VERSION.SDK_INT >= 33) {
             instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
         }
