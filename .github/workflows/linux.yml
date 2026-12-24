@@ -51,9 +51,6 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
 
-      # TEMPORARY while getting this working: small screenshots in the log.
-      - if: always()
-        run: for f in test-output/*.png; do echo "SHOT $(basename "$f" .png) $(convert "$f" -resize 700x -quality 55 jpg:- | base64 -w0)"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,6 +76,10 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed git xorg-server-xvfb openbox xdotool xorg-xprop imagemagick \
             pulseaudio alsa-lib alsa-plugins ffmpeg fontconfig ttf-dejavu libxtst libxi libxrender mesa > /dev/null
+          # Inside a container, GitHub's home folder belongs to a different user.
+          export HOME=/root XDG_RUNTIME_DIR=/tmp/runtime
+          mkdir -m700 -p "$XDG_RUNTIME_DIR"
+          printf 'HOME=%s\nXDG_RUNTIME_DIR=%s\n' "$HOME" "$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=test
           pactl set-default-sink test
