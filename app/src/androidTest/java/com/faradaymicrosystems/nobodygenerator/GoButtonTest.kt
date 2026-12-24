@@ -11,11 +11,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.faradaymicrosystems.nobodygenerator.service.JobState
 import com.faradaymicrosystems.nobodygenerator.service.Jobs
 import com.faradaymicrosystems.nobodygenerator.tts.KokoroModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -25,19 +26,26 @@ class GoButtonTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
-    private fun find(node: AccessibilityNodeInfo?, text: String): AccessibilityNodeInfo? {
+    private fun find(node: AccessibilityNodeInfo?, test: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         node ?: return null
-        if (node.text?.toString() == text) return node
-        for (i in 0 until node.childCount) find(node.getChild(i), text)?.let { return it }
+        if (test(node)) return node
+        for (i in 0 until node.childCount) find(node.getChild(i), test)?.let { return it }
         return null
     }
 
-    private fun waitFor(text: String): AccessibilityNodeInfo? {
-        repeat(60) {
-            find(instrumentation.uiAutomation.rootInActiveWindow, text)?.let { return it }
-            Thread.sleep(500)
+    private fun onScreen(test: (AccessibilityNodeInfo) -> Boolean) = find(instrumentation.uiAutomation.rootInActiveWindow, test)
+
+    /** Keeps trying for [seconds], then fails and logs what was on the screen. */
+    private suspend fun waitFor(what: String, seconds: Int = 40, test: () -> Boolean) {
+        repeat(seconds * 2) {
+            if (test()) return
+            delay(500)
         }
-        return null
+        onScreen {
+            Log.i("NobodyTest", "On screen: ${it.className} \"${it.text}\" click=${it.isClickable} scroll=${it.isScrollable} on=${it.isEnabled}")
+            false
+        }
+        fail("Gave up waiting: $what (job: ${Jobs.state.value})")
     }
 
     @Test
@@ -52,16 +60,21 @@ class GoButtonTest {
             .setType("text/plain")
             .putExtra(Intent.EXTRA_TEXT, "Hello there. This was shared from another app.")
         ActivityScenario.launch<MainActivity>(share).use {
-            assertNotNull("the app didn't open", waitFor("Read It To Me"))
-            assertNotNull("shared text didn't arrive", waitFor("Hello there. This was shared from another app."))
-            withTimeout(150_000) {
-                // The button wakes up once the voices have loaded.
-                while (Jobs.state.value is JobState.Idle) {
-                    var button = waitFor("Go")
-                    while (button != null && !button.isClickable) button = button.parent
-                    button?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    Thread.sleep(1000)
+            waitFor("the app to open") { onScreen { it.text?.toString() == "Read It To Me" } != null }
+            waitFor("the shared text to arrive") { onScreen { it.text?.contains("shared from another app") == true } != null }
+            waitFor("the Go button to work") {
+                var button = onScreen { it.text?.toString() == "Go" }
+                while (button != null && !button.isClickable) button = button.parent
+                if (button != null) {
+                    // It wakes up once the voices have loaded.
+                    if (button.isEnabled) button.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                } else {
+                    // Small screen: it's further down.
+                    onScreen { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 }
+                Jobs.state.value !is JobState.Idle
+            }
+            withTimeout(150_000) {
                 val end = Jobs.state.first { it is JobState.Finished || it is JobState.Failed }
                 Log.i("NobodyTest", "Go button: $end")
                 assertTrue("$end", end is JobState.Finished && end.file.length() > 5_000)
