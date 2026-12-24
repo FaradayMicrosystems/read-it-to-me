@@ -23,9 +23,11 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Virtual screen and sound card
+        timeout-minutes: 10
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb openbox xdotool x11-utils imagemagick pulseaudio pulseaudio-utils libasound2-plugins ffmpeg desktop-file-utils > /dev/null
+          apt() { for _ in 1 2 3; do sudo timeout 150 apt-get "$@" && return; done; return 1; }
+          apt update -qq
+          apt install -y -qq xvfb openbox xdotool x11-utils imagemagick pulseaudio pulseaudio-utils libasound2-plugins ffmpeg desktop-file-utils > /dev/null
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=test
           pactl set-default-sink test
@@ -49,6 +51,9 @@ jobs:
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
 
+      # TEMPORARY while getting this working: small screenshots in the log.
+      - if: always()
+        run: for f in test-output/*.png; do echo "SHOT $(basename "$f" .png) $(convert "$f" -resize 700x -quality 55 jpg:- | base64 -w0)"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
