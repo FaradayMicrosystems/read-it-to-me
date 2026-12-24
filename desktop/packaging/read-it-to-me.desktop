@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Read It To Me
+Comment=Reads your documents aloud and gives you an MP3
+Exec=read-it-to-me %u
+Icon=read-it-to-me
+Terminal=false
+Categories=AudioVideo;Audio;
+Keywords=read;aloud;speech;tts;mp3;pdf;
+MimeType=application/pdf;text/markdown;text/plain;text/html;
+StartupWMClass=com-faradaymicrosystems-nobodygenerator-ReadItToMe

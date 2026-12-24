@@ -2,7 +2,6 @@ package com.faradaymicrosystems.nobodygenerator.tts
 
 import android.content.Context
 import com.faradaymicrosystems.nobodygenerator.audio.Pcm
-import com.faradaymicrosystems.nobodygenerator.audio.WavReader
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
 import com.k2fsa.sherpa.onnx.OfflineTtsKokoroModelConfig
@@ -23,40 +22,16 @@ interface SpeechEngine : AutoCloseable {
     override fun close()
 
     companion object {
-        /** Opens the engine that owns [voiceName]: Kokoro for "kokoro:…" voices, the phone's engine otherwise. */
+        /** Opens the engine that owns [voiceName]: Kokoro for "kokoro:…" voices, the device's own engine otherwise. */
         suspend fun open(context: Context, voiceName: String?, rate: Float, pitch: Float): SpeechEngine {
             val kokoro = KokoroVoices.find(voiceName)
             if (KokoroVoices.isKokoro(voiceName)) {
                 if (kokoro == null || !KokoroModel.isReady(context)) {
-                    throw IOException("The natural voices aren't installed. Download them again, or pick a phone voice.")
+                    throw IOException("The natural voices aren't installed. Download them again, or pick another voice.")
                 }
                 return KokoroEngine.create(KokoroModel.dir(context), kokoro, rate)
             }
             return SystemEngine.create(context, voiceName, rate, pitch)
-        }
-    }
-}
-
-/** Android's built-in text-to-speech (Google voices etc.). */
-class SystemEngine private constructor(private val synth: Synthesizer, private val wav: File) : SpeechEngine {
-    override val maxChunk: Int get() = synth.maxInputLength
-
-    override suspend fun synthesize(text: String): Pcm? {
-        wav.delete()
-        synth.toFile(text, wav)
-        return if (wav.length() > 44) WavReader.read(wav) else null
-    }
-
-    override fun close() {
-        synth.shutdown()
-        wav.delete()
-    }
-
-    companion object {
-        suspend fun create(context: Context, voiceName: String?, rate: Float, pitch: Float): SystemEngine {
-            val synth = Synthesizer.create(context)
-            synth.configure(voiceName, rate, pitch)
-            return SystemEngine(synth, File(context.cacheDir, "chunk.wav"))
         }
     }
 }

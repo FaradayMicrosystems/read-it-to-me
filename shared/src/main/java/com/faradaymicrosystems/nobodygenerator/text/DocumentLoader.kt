@@ -1,9 +1,6 @@
 package com.faradaymicrosystems.nobodygenerator.text
 
 import android.content.Context
-import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import com.tom_roush.pdfbox.pdmodel.PDDocument
-import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
 
 /** Where the words come from. */
@@ -62,23 +59,17 @@ object DocumentLoader {
     }
 
     private fun readPdf(context: Context, file: File, fallbackTitle: String): SpeakableDocument {
-        PDFBoxResourceLoader.init(context.applicationContext)
-        PDDocument.load(file).use { doc ->
-            val stripper = PDFTextStripper().apply { lineSeparator = "\n" }
-            val pages = (1..doc.numberOfPages).map { page ->
-                stripper.startPage = page
-                stripper.endPage = page
-                stripper.getText(doc)
-            }
-            if (pages.all { it.isBlank() }) {
-                throw UnreadableDocumentException(
-                    "This PDF has no text to read. It's probably scanned images.",
-                )
-            }
-            val out = SegmentBuilder()
-            PdfReflow.reflow(pages).forEach { out.add(it, pauseAfterMs = 450) }
-            val title = doc.documentInformation?.title?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackTitle
-            return SpeakableDocument(title, out.build())
+        val (pdfTitle, pages) = PdfText.read(context, file)
+        if (pages.all { it.isBlank() }) {
+            throw UnreadableDocumentException(
+                "This PDF has no text to read. It's probably scanned images.",
+            )
         }
+        val out = SegmentBuilder()
+        PdfReflow.reflow(pages).forEach { out.add(it, pauseAfterMs = 450) }
+        return SpeakableDocument(pdfTitle?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackTitle, out.build())
     }
 }
+
+/** What a PDF says, page by page. Each app has its own PdfText.read, because the PDF libraries differ. */
+data class PdfPages(val title: String?, val pages: List<String>)

@@ -17,6 +17,7 @@ import com.faradaymicrosystems.nobodygenerator.tts.KokoroVoices
 import com.faradaymicrosystems.nobodygenerator.tts.SpeechEngine
 import com.faradaymicrosystems.nobodygenerator.tts.Synthesizer
 import com.faradaymicrosystems.nobodygenerator.tts.VoiceCatalog
+import com.faradaymicrosystems.nobodygenerator.tts.options
 import com.faradaymicrosystems.nobodygenerator.ui.Player
 import com.faradaymicrosystems.nobodygenerator.ui.PlayerState
 import kotlinx.coroutines.Dispatchers

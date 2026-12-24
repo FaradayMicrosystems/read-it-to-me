@@ -1,0 +1,8 @@
+#!/bin/sh
+here=$(dirname "$(readlink -f "$0")")
+# On window managers that draw no title bars of their own, Java windows come up blank without this.
+case "${XDG_CURRENT_DESKTOP:-}" in
+    *GNOME*|*KDE*|*XFCE*|*Cinnamon*|*MATE*|*Unity*|*Budgie*|*LXQt*) ;;
+    *) export _JAVA_AWT_WM_NONREPARENTING=1 ;;
+esac
+exec "$here/usr/bin/read-it-to-me" "$@"

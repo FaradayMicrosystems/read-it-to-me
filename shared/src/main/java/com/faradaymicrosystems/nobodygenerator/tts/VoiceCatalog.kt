@@ -1,8 +1,5 @@
 package com.faradaymicrosystems.nobodygenerator.tts
 
-import android.speech.tts.TextToSpeech
-import android.speech.tts.Voice
-
 data class VoiceOption(
     val name: String,
     val label: String,
@@ -13,30 +10,14 @@ data class VoiceOption(
     val natural: Boolean = false,
 )
 
-/** Lists the phone's English voices, Australian first. */
+/** Describes voices and picks the default. */
 object VoiceCatalog {
-    private val REGION_ORDER = listOf("AU", "NZ", "GB", "IE", "US", "CA", "IN", "ZA")
     private val GOOGLE_CODE = Regex("""-x-([a-z]{3})-(local|network)$""")
     private val REGION_NAMES = mapOf(
         "AU" to "Australian", "NZ" to "New Zealand", "GB" to "British", "IE" to "Irish",
         "US" to "American", "CA" to "Canadian", "IN" to "Indian", "ZA" to "South African",
         "NG" to "Nigerian",
     )
-
-    fun options(voices: Collection<Voice>): List<VoiceOption> = voices
-        .filter { it.locale.language == "en" }
-        .filterNot { TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED in (it.features ?: emptySet()) }
-        .map { v ->
-            val offline = !v.isNetworkConnectionRequired
-            VoiceOption(v.name, label(v.name, v.locale.country, offline), v.locale.country, offline, v.quality)
-        }
-        .distinctBy { it.name }
-        .sortedWith(
-            compareBy<VoiceOption> { REGION_ORDER.indexOf(it.country).let { i -> if (i < 0) 99 else i } }
-                .thenBy { !it.offline }
-                .thenByDescending { it.quality }
-                .thenBy { it.label },
-        )
 
     /** The natural (Kokoro) voices, for when they're installed. */
     fun naturalOptions(): List<VoiceOption> = KokoroVoices.all.map { v ->

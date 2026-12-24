@@ -27,3 +27,8 @@ target_compile_options(nobodylame PRIVATE -O2 -Wno-shift-negative-value -Wno-abs
 target_link_options(nobodylame PRIVATE "-Wl,-z,max-page-size=16384")
 
 target_link_libraries(nobodylame m)
+
+# The Linux app builds this same encoder; there, the JNI headers come from the JDK.
+if(NOT ANDROID)
+    target_include_directories(nobodylame PRIVATE $ENV{JAVA_HOME}/include $ENV{JAVA_HOME}/include/linux)
+endif()

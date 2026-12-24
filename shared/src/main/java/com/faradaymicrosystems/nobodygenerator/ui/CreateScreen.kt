@@ -90,7 +90,7 @@ fun CreateScreen(
                 }
             }
         }
-        if (ui.engineReady && ui.voices.isNotEmpty() && !ui.hasAustralian && !ui.naturalSelected) {
+        if (ui.systemVoices && ui.engineReady && ui.voices.isNotEmpty() && !ui.hasAustralian && !ui.naturalSelected) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                 Column(Modifier.padding(16.dp)) {
                     Text("No Australian voice installed yet.", style = MaterialTheme.typography.titleSmall)
@@ -169,20 +169,25 @@ fun CreateScreen(
                         }
                     }
                 }
-                NaturalVoicesSection(ui.natural, running, onDownloadNatural, onCancelNatural, onRemoveNatural)
+                NaturalVoicesSection(ui.natural, ui.systemVoices, running, onDownloadNatural, onCancelNatural, onRemoveNatural)
                 SpeedControl(value = ui.rate, onChange = onRate, range = 0.5f..2.0f, enabled = !running)
-                Text(
-                    if (ui.naturalSelected) "Pitch (phone voices only)" else "Pitch  ${"%.2f".format(ui.pitch)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Slider(
-                    value = ui.pitch,
-                    onValueChange = onPitch,
-                    valueRange = 0.6f..1.6f,
-                    steps = 9,
-                    enabled = !running && !ui.naturalSelected,
-                )
-                OutlinedButton(onClick = onPreview, enabled = ui.engineReady && !running && !ui.previewing) {
+                if (ui.systemVoices) {
+                    Text(
+                        if (ui.naturalSelected) "Pitch (phone voices only)" else "Pitch  ${"%.2f".format(ui.pitch)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Slider(
+                        value = ui.pitch,
+                        onValueChange = onPitch,
+                        valueRange = 0.6f..1.6f,
+                        steps = 9,
+                        enabled = !running && !ui.naturalSelected,
+                    )
+                }
+                OutlinedButton(
+                    onClick = onPreview,
+                    enabled = ui.engineReady && !running && !ui.previewing && (ui.systemVoices || ui.selectedVoice != null),
+                ) {
                     Icon(painterResource(R.drawable.ic_play), contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text(if (ui.previewing) "Preparing sample…" else "Hear a sample")
@@ -205,7 +210,11 @@ fun CreateScreen(
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     Text(
-                        "You can turn the screen off. I'll notify you when the whole MP3 is ready.",
+                        if (ui.systemVoices) {
+                            "You can turn the screen off. I'll notify you when the whole MP3 is ready."
+                        } else {
+                            "Keep this window open. I'll notify you when the whole MP3 is ready."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -262,6 +271,7 @@ fun CreateScreen(
 @Composable
 private fun NaturalVoicesSection(
     state: KokoroModel.State,
+    optional: Boolean,
     running: Boolean,
     onDownload: () -> Unit,
     onCancel: () -> Unit,
@@ -271,8 +281,13 @@ private fun NaturalVoicesSection(
     when (state) {
         KokoroModel.State.NotInstalled -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                "Want a more natural voice? Download the offline AI voices (about ${KokoroModel.DOWNLOAD_MB} MB, " +
-                    "Wi-Fi recommended). British and American accents; there's no Australian one yet.",
+                if (optional) {
+                    "Want a more natural voice? Download the offline AI voices (about ${KokoroModel.DOWNLOAD_MB} MB, " +
+                        "Wi-Fi recommended). British and American accents; there's no Australian one yet."
+                } else {
+                    "First, download the voices (about ${KokoroModel.DOWNLOAD_MB} MB, once only). After that they " +
+                        "work offline. British and American accents; there's no Australian one yet."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = hint,
             )
@@ -287,7 +302,9 @@ private fun NaturalVoicesSection(
                 progress = { if (state.total > 0) state.done.toFloat() / state.total else 0f },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Text("You can leave the app; it keeps going.", style = MaterialTheme.typography.bodySmall, color = hint)
+            if (optional) {
+                Text("You can leave the app; it keeps going.", style = MaterialTheme.typography.bodySmall, color = hint)
+            }
             TextButton(onClick = onCancel) { Text("Cancel") }
         }
         is KokoroModel.State.Installing -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

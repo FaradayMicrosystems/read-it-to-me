@@ -13,7 +13,9 @@ plugins {
 val versionCodeOffset = 1000
 val buildNumber = versionCodeOffset + (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 val channel = System.getenv("NOBODY_CHANNEL") ?: "release"
-val baseVersion = "0.3.0"
+// The one version number, used by the Linux app too.
+val baseVersion = "0.4.0"
+extra["baseVersion"] = baseVersion
 
 val keystoreFile = file("nobody.jks")
 
@@ -23,6 +25,9 @@ val keystoreFile = file("nobody.jks")
 val sherpaVersion = "1.13.8"
 val sherpaSha256 = "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96"
 val sherpaAar = file("libs/sherpa-onnx-$sherpaVersion.aar")
+
+extra["sherpaVersion"] = sherpaVersion
+extra["sherpaAar"] = sherpaAar
 
 fun sha256(f: File): String = MessageDigest.getInstance("SHA-256").let { md ->
     f.inputStream().use { input ->
@@ -65,6 +70,11 @@ android {
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
+    }
+
+    sourceSets {
+        getByName("main").java.srcDir("../shared/src/main/java")
+        getByName("test").java.srcDir("../shared/src/test/java")
     }
 
     signingConfigs {
@@ -132,7 +142,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // Document reading
