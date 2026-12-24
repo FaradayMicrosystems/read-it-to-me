@@ -2,8 +2,13 @@
 # Tests a finished AppImage the way a person would use it: test-appimage.sh FILE VERSION OUTPUT_FOLDER
 # Needs a sound server whose default output is a null sink called "test".
 set -euo pipefail
-app=$(readlink -f "$1"); version=$2; mkdir -p "$3"; out=$(readlink -f "$3")
-fail() { echo "FAILED: $*" >&2; exit 1; }
+app=$(readlink -f "$1"); version=$2; here=$(dirname "$(readlink -f "$0")"); mkdir -p "$3"; out=$(readlink -f "$3")
+fail() {
+  echo "FAILED: $*" >&2
+  for f in "$out"/hs_err*.log; do [ -f "$f" ] && sed -n '/^Current thread/,/^Registers/p;/^siginfo/p;/^Register to memory/,/^Top of/p' "$f" | cut -c1-220; done
+  exit 1
+}
+cd "$out" # crash reports land here
 seconds() { ffprobe -v error -show_entries format=duration -of csv=p=0 "$1"; }
 
 echo "== Starts and knows its version"
@@ -37,7 +42,7 @@ for _ in $(seq 60); do win=$(windows | head -1); [ -n "$win" ] && break; sleep 1
 [ -n "$win" ] || { cat "$out/app.log"; shot no-window; fail "no window"; }
 sleep 6; shot 1-opened
 xprop -id "$win" WM_CLASS
-wanted=$(sed -n 's/^StartupWMClass=//p' "$(dirname "$0")/read-it-to-me.desktop")
+wanted=$(sed -n 's/^StartupWMClass=//p' "$here/read-it-to-me.desktop")
 xprop -id "$win" WM_CLASS | grep -F "$wanted" > /dev/null || fail "WM_CLASS doesn't match the .desktop file"
 
 xdotool windowactivate --sync "$win"; xdotool key ctrl+Return
